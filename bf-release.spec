@@ -58,7 +58,7 @@ install -d %{buildroot}/etc
 echo ${BF_VERSION} > %{buildroot}/etc/mlnx-release
 %if "%{bf_platform}" != ""
 install -d %{buildroot}/etc/nvidia
-echo "PLATFORM=%{bf_platform}" > %{buildroot}/etc/nvidia/platform.conf
+echo "NVIDIA_PLATFORM=%{bf_platform}" > %{buildroot}/etc/nvidia/platform.conf
 %endif
 
 # Tools

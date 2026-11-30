@@ -38,7 +38,7 @@ override_dh_auto_install:
 	echo $(BFB_VERSION) > debian/$(pname)/etc/mlnx-release
 ifneq ($(PLATFORM),)
 	dh_installdirs -p$(pname)  etc/nvidia
-	echo "PLATFORM=$(PLATFORM)" > debian/$(pname)/etc/nvidia/platform.conf
+	echo "NVIDIA_PLATFORM=$(PLATFORM)" > debian/$(pname)/etc/nvidia/platform.conf
 endif
 
 	# Tools
