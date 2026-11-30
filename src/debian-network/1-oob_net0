@@ -1,2 +1,9 @@
 auto oob_net0
 iface oob_net0 inet dhcp
+
+# VLAN 4040 on oob_net0: the link to the DPU BMC
+auto vlan4040
+iface vlan4040 inet static
+	pre-up ip link add link oob_net0 name vlan4040 type vlan id 4040 || true
+	address 192.168.240.2/29
+	post-down ip link del vlan4040 || true
