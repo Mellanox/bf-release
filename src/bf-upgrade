@@ -340,7 +340,10 @@ if (bash -n ${SCRIPTS_DIR}/bf-upgrade.env/bmc 2>/dev/null); then
 	. ${SCRIPTS_DIR}/bf-upgrade.env/bmc
 fi
 
-if [[ -n "$BMC_USER" && -n "$BMC_PASSWORD" ]]; then
+if grep -qs '^NVIDIA_PLATFORM=CMX$' /etc/nvidia/platform.conf; then
+	log "INFO: CMX has no DPU BMC. Skipping BMC operations"
+	skip_bmc 0
+elif [[ -n "$BMC_USER" && -n "$BMC_PASSWORD" ]]; then
 	if [ -n "$BMC_IP" ]; then
 		if ! (ping -c 3 $BMC_IP > /dev/null 2>&1); then
 			if ! create_vlan; then

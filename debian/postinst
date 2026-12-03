@@ -197,6 +197,7 @@ EOF
 	# connects the DPU OS and the host (through nodnic0) to the DPU BMC, so
 	# keep it by extending the HBN oob_net0 configuration with a drop-in.
 	if (lspci -n -d 15b3: 2> /dev/null | grep -wq 'a2df') && \
+	   ! grep -qs '^NVIDIA_PLATFORM=CMX$' /etc/nvidia/platform.conf && \
 	   [ -e /etc/systemd/network/25-oob-net0.network ] && \
 	   [ ! -e /etc/systemd/network/25-oob-net0.network.d/50-vlan4040.conf ]; then
 		mkdir -p /etc/systemd/network/25-oob-net0.network.d
@@ -204,6 +205,16 @@ EOF
 [Network]
 VLAN=vlan4040
 EOF
+	fi
+
+	# CMX has no DPU BMC and no NODNIC host link. Remove vlan4040 and
+	# nodnic0 configuration left by older bf-release versions or the
+	# installer, so neither interface is created.
+	if grep -qs '^NVIDIA_PLATFORM=CMX$' /etc/nvidia/platform.conf; then
+		rm -f /etc/udev/rules.d/93-nodnic.rules
+		rm -f /etc/systemd/network/25-oob-net0.network.d/50-vlan4040.conf
+		rmdir /etc/systemd/network/25-oob-net0.network.d 2> /dev/null || true
+		rm -f /etc/netplan/70-nodnic-h2g.yaml /etc/netplan/71-vlan4040.yaml
 	fi
 
 	# Preload the TPM grub module on both install and upgrade so that

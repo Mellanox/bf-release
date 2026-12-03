@@ -71,7 +71,10 @@ endif
 	dh_installdirs -p$(pname)  etc/udev/rules.d
 	install -m 0644 src/91-tmfifo_net.rules		debian/$(pname)/etc/udev/rules.d
 	install -m 0644 src/92-oob_net.rules		debian/$(pname)/etc/udev/rules.d
+ifneq ($(PLATFORM),CMX)
+	# CMX has no NODNIC host link
 	install -m 0644 src/93-nodnic.rules		debian/$(pname)/etc/udev/rules.d
+endif
 	install -m 0644 src/80-ifupdown.rules		debian/$(pname)/etc/udev/rules.d
 
 	# System services
@@ -99,6 +102,10 @@ endif
 ifeq ($(DIST_NAME_L), debian)
 	dh_installdirs -p$(pname)  etc/network/interfaces.d
 	install -m 0644 src/debian-network/*	debian/$(pname)/etc/network/interfaces.d
+ifeq ($(PLATFORM),CMX)
+	# CMX has no DPU BMC: drop the vlan4040 stanza
+	sed -i -e '/^# VLAN 4040/,$$d' debian/$(pname)/etc/network/interfaces.d/1-oob_net0
+endif
 	dh_installdirs -p$(pname)  etc/initramfs-tools/hooks
 	install -m 0755 src/initramfs-tools_hooks_omit debian/$(pname)/etc/initramfs-tools/hooks/omit
 endif
@@ -109,12 +116,20 @@ endif
 	# systemd-networkd configuration
 	dh_installdirs -p$(pname)  usr/lib/systemd/network
 	install -m 0644 src/networkd/00-tmfifo.network     debian/$(pname)/usr/lib/systemd/network/
+ifneq ($(PLATFORM),CMX)
 	install -m 0644 src/networkd/01-nodnic.network     debian/$(pname)/usr/lib/systemd/network/
+endif
 	install -m 0644 src/networkd/02-oob.network        debian/$(pname)/usr/lib/systemd/network/
+ifeq ($(PLATFORM),CMX)
+	# CMX has no DPU BMC: do not attach vlan4040 to oob_net0
+	sed -i -e '/^VLAN=vlan4040$$/d' debian/$(pname)/usr/lib/systemd/network/02-oob.network
+endif
 	install -m 0644 src/networkd/03-mgmt.netdev        debian/$(pname)/usr/lib/systemd/network/
 	install -m 0644 src/networkd/03-mgmt.network       debian/$(pname)/usr/lib/systemd/network/
+ifneq ($(PLATFORM),CMX)
 	install -m 0644 src/networkd/04-vlan4040.netdev    debian/$(pname)/usr/lib/systemd/network/
 	install -m 0644 src/networkd/04-vlan4040.network   debian/$(pname)/usr/lib/systemd/network/
+endif
 	install -m 0644 src/networkd/05-mlnx-dp.network    debian/$(pname)/usr/lib/systemd/network/
 
 	dh_installdirs -p$(pname)  etc/lldpd.d

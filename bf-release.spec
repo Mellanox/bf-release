@@ -79,7 +79,10 @@ install -m 0644	src/90-bluefield.conf	%{buildroot}/usr/lib/sysctl.d/
 install -d %{buildroot}/lib/udev/rules.d
 # 91-tmfifo_net.rules is created in %post (BF-1/2/3 only)
 install -m 0644 src/92-oob_net.rules		%{buildroot}/lib/udev/rules.d
+%if "%{bf_platform}" != "CMX"
+# CMX has no NODNIC host link
 install -m 0644 src/93-nodnic.rules		%{buildroot}/lib/udev/rules.d
+%endif
 
 # System services
 install -d %{buildroot}/etc/systemd/system/NetworkManager-wait-online.service.d
@@ -323,6 +326,13 @@ elif (lspci -nD 2> /dev/null | grep -q 15b3:); then
     /bin/rm -f ${NM_CONN_DIR}/tmfifo_net0-static.nmconnection
 fi
 
+# CMX has no DPU BMC and no NODNIC host link
+if grep -qs '^NVIDIA_PLATFORM=CMX$' /etc/nvidia/platform.conf; then
+    /bin/rm -f ${NM_CONN_DIR}/nodnic0-static.nmconnection
+    /bin/rm -f ${NM_CONN_DIR}/vlan4040.nmconnection
+    /bin/rm -f /lib/udev/rules.d/93-nodnic.rules
+fi
+
 # Disable cloud-init network configuration to prevent it from
 # overwriting NetworkManager connection files on every boot.
 mkdir -p /etc/cloud/cloud.cfg.d
@@ -404,6 +414,13 @@ elif (lspci -nD 2> /dev/null | grep -q 15b3:); then
     # BlueField-4: remove BF1/2/3-only configs
     /bin/rm -f /lib/udev/rules.d/91-tmfifo_net.rules
     /bin/rm -f /etc/sysconfig/network-scripts/ifcfg-tmfifo_net0
+fi
+
+# CMX has no DPU BMC and no NODNIC host link
+if grep -qs '^NVIDIA_PLATFORM=CMX$' /etc/nvidia/platform.conf; then
+    /bin/rm -f /etc/sysconfig/network-scripts/ifcfg-nodnic0
+    /bin/rm -f /etc/sysconfig/network-scripts/ifcfg-vlan4040
+    /bin/rm -f /lib/udev/rules.d/93-nodnic.rules
 fi
 
 %endif
