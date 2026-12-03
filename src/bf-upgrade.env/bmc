@@ -127,8 +127,20 @@ wait_for_bmc_ip()
     sleep 60
 }
 
+is_cmx()
+{
+	# CMX images ship /etc/nvidia/platform.conf with NVIDIA_PLATFORM=CMX
+	grep -qs '^NVIDIA_PLATFORM=CMX$' /etc/nvidia/platform.conf
+}
+
 create_vlan()
 {
+	if is_cmx; then
+		log "INFO: CMX has no DPU BMC. Skipping BMC operations"
+		skip_bmc 0
+		return 1
+	fi
+
 	if [ "$BMC_LINK_UP" == "yes" ]; then
 		return 0
 	fi

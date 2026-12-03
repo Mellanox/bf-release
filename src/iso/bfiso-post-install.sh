@@ -77,6 +77,12 @@ log()
     rlog "$*"
 }
 
+is_cmx()
+{
+	# CMX images ship /etc/nvidia/platform.conf with NVIDIA_PLATFORM=CMX
+	grep -qs '^NVIDIA_PLATFORM=CMX$' /etc/nvidia/platform.conf
+}
+
 is_bf4()
 {
         # Check if the device is a BF4
@@ -488,7 +494,8 @@ EOF
 		ilog "Removed deprectated configuration file: /etc/netplan/60-mlnx.yaml"
 	fi
 
-	if is_bf4; then
+	# CMX has no DPU BMC and no NODNIC host link: no nodnic0 or vlan4040
+	if is_bf4 && ! is_cmx; then
 		cat > /etc/netplan/70-nodnic-h2g.yaml << 'EOF'
 network:
   version: 2
@@ -796,7 +803,8 @@ remove_hbn_overridden_networkd()
 	# BlueField-4: 02-oob.network also attached vlan4040 to oob_net0. It
 	# connects the DPU OS and the host (through nodnic0) to the DPU BMC, so
 	# keep it by extending the HBN oob_net0 configuration with a drop-in.
-	if (lspci -n -d 15b3: | grep -wq 'a2df') && \
+	# CMX has no DPU BMC, so no vlan4040 there.
+	if (lspci -n -d 15b3: | grep -wq 'a2df') && ! is_cmx && \
 	   [ -e /etc/systemd/network/25-oob-net0.network ]; then
 		ilog "BlueField-4: attaching vlan4040 to oob_net0 for DPU BMC access"
 		mkdir -p /etc/systemd/network/25-oob-net0.network.d
@@ -1428,6 +1436,15 @@ wait_for_bmc_ip()
 
 create_vlan()
 {
+	if is_cmx; then
+		log "INFO: CMX has no DPU BMC. Skipping BMC operations"
+		UPDATE_BMC_FW="no"
+		UPDATE_CEC_FW="no"
+		UPDATE_DPU_GOLDEN_IMAGE="no"
+		UPDATE_NIC_FW_GOLDEN_IMAGE="no"
+		return 1
+	fi
+
 	if [ "$BMC_LINK_UP" == "yes" ]; then
 		return 0
 	fi
