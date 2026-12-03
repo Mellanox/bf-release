@@ -1,3 +1,16 @@
 SUBSYSTEM=="net", ACTION=="add", DEVPATH=="/devices/platform/MLNXBF17:00/net/e*", NAME="oob_net0", RUN+="/sbin/sysctl -w net.ipv4.conf.oob_net0.arp_notify=1"
 SUBSYSTEM=="net", ACTION=="add", DRIVERS=="virtio_net", PROGRAM="/bin/sh -c 'lspci -vv | grep -wq SimX'", NAME="oob_net0", RUN+="/sbin/sysctl -w net.ipv4.conf.oob_net0.arp_notify=1"
 SUBSYSTEM=="net", ACTION=="add", DRIVERS=="lan743x", NAME="oob_net0", RUN+="/sbin/sysctl -w net.ipv4.conf.oob_net0.arp_notify=1"
+
+# CMX: the Vera OS OOB port is a Realtek RTL8153 USB 1GbE NIC [0bda:8153] on
+# the SMM. Match the USB vendor/product ID rather than the driver, so the name
+# is the same whether r8152 or the generic cdc_ncm/cdc_ether driver binds it.
+# Applies only when bf-release reports CMX in /etc/nvidia/platform.conf, so a
+# USB-Ethernet dongle on any other platform is not renamed.
+SUBSYSTEM!="net", GOTO="oob_net_cmx_end"
+ACTION!="add", GOTO="oob_net_cmx_end"
+TEST!="/etc/nvidia/platform.conf", GOTO="oob_net_cmx_end"
+IMPORT{file}="/etc/nvidia/platform.conf"
+ENV{NVIDIA_PLATFORM}!="CMX", GOTO="oob_net_cmx_end"
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="8153", NAME="oob_net0", RUN+="/sbin/sysctl -w net.ipv4.conf.oob_net0.arp_notify=1"
+LABEL="oob_net_cmx_end"
