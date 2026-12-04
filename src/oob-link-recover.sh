@@ -57,6 +57,15 @@ if [ ! -e "$CARRIER_FILE" ]; then
     exit 0
 fi
 
+# The workarounds below are for the LAN743x OOB NIC of the BlueField-4 DPU.
+# CMX also reports the BlueField-4 device ID, but its oob_net0 is a USB NIC
+# (Realtek RTL8153) on the SMM, so leave any other OOB NIC untouched.
+DRIVER="$(basename "$(readlink -f "/sys/class/net/${IF}/device/driver" 2>/dev/null)" 2>/dev/null)" || DRIVER=""
+if [ "$DRIVER" != "lan743x" ]; then
+    echo "${IF}: driver is '${DRIVER:-unknown}', not lan743x; nothing to do"
+    exit 0
+fi
+
 # The LAN743x TX DMA controller can stall while reading TX descriptors
 # when scatter-gather is enabled, freezing all TX on the OOB interface
 # while carrier stays up. Keep scatter-gather disabled on this interface;
