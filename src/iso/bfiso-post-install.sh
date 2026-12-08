@@ -168,7 +168,46 @@ if (mokutil --sb-state 2>&1 | grep -q "SecureBoot enabled"); then
         is_SecureBoot=1
 fi
 
+# Print the fwctl device (/dev/fwctl/fwctlN) of PCI function $1, e.g.
+# 0000:03:00.0. MFT PRM tools (flint, mlxconfig, mlxreg) work over fwctl under
+# Secure Boot without "mst start" and the MST kernel modules. mlxfwreset does
+# not support fwctl yet, so fw_reset_dev() still uses the MST device.
+get_fwctl_dev()
+{
+	local pcidev=$1
+	local f
+
+	[ -n "$pcidev" ] || return 1
+	command -v flint > /dev/null 2>&1 || return 1
+	[ -d /sys/class/fwctl ] || modprobe -q mlx5_fwctl 2> /dev/null
+	for f in /sys/class/fwctl/fwctl*; do
+		[ -e "$f/device" ] || continue
+		# fwctlN/device is the PCI function itself (e.g.
+		# /sys/devices/pci0002:00/0002:00:00.0/0002:01:00.0). Also accept
+		# an auxiliary device under the PCI function.
+		local fdev=$(readlink -f "$f/device")
+		case "$fdev" in
+		*/"$pcidev"|*/"$pcidev"/*) ;;
+		*) continue ;;
+		esac
+		if [ -c "/dev/fwctl/${f##*/}" ]; then
+			echo "/dev/fwctl/${f##*/}"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Secure Boot blocks direct PCI access. Prefer the fwctl device, which needs
+# no "mst start"; fall back to the MST device.
+fwctl_dev=""
 if [ $is_SecureBoot -eq 1 ]; then
+	fwctl_dev=$(get_fwctl_dev $cx_pcidev)
+fi
+if [ -n "${fwctl_dev}" ]; then
+	export flint_dev=${fwctl_dev}
+	export FLINT=flint
+elif [ $is_SecureBoot -eq 1 ]; then
         mst_dev=$(/bin/ls -1 /dev/mst/mt*_pciconf0 2> /dev/null)
         if [ ! -n "${mst_dev}" ]; then
                 mst start > /dev/null 2>&1
@@ -2248,13 +2287,13 @@ LSPCI:
 $(lspci)
 
 NIC FW INFO:
-$(flint -d /dev/mst/mt*_pciconf0 q full)
+$($FLINT -d $flint_dev q full 2>&1)
 
 DPU Part Number:
 $dpu_part_number
 
 MLXCONFIG:
-$(mlxconfig -d /dev/mst/mt*_pciconf0 -e q)
+$(mlxconfig -d $flint_dev -e q 2>&1)
 ########### DEBUG INFO END ############
 
 EOF

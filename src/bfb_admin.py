@@ -129,7 +129,15 @@ def fw_get_bfb_info(filename):
     }
     fw_current = ""
 
-    cmd = "flint -d /dev/mst/mt*_pciconf0 -qq q | grep 'FW Version' | awk '{print $NF}' | tail -1"
+    # Prefer the fwctl device of the first NIC PF (works under Secure Boot
+    # without "mst start"), then the MST device, then the PCI address.
+    cmd = ("bdf=$(lspci -nD 2> /dev/null | grep -E '15b3:a2d[26cf]' | awk '{print $1}' | head -1); "
+           "dev=$(for f in /sys/class/fwctl/fwctl*; do "
+           "case $(readlink -f $f/device 2> /dev/null) in */$bdf|*/$bdf/*) echo /dev/fwctl/${f##*/};; esac; "
+           "done | head -1); "
+           "dev=${dev:-$(ls -1 /dev/mst/mt*_pciconf0 2> /dev/null | head -1)}; "
+           "dev=${dev:-$bdf}; "
+           "flint -d $dev -qq q | grep 'FW Version' | awk '{print $NF}' | tail -1")
     rc, output = get_status_output(cmd, False)
     if not rc:
         fw_current = output.strip()
