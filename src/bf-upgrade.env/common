@@ -22,6 +22,48 @@ flint_dev=${flint_dev:-$cx_pcidev}
 dpu_part_number=${dpu_part_number:-$($FLINT -d $flint_dev q full 2> /dev/null | grep "Part Number:" | awk '{print $NF}')}
 PSID=$($FLINT -d $flint_dev q 2> /dev/null | grep PSID | awk '{print $NF}')
 
+# Print the fwctl device (/dev/fwctl/fwctlN) of PCI function $1, e.g.
+# 0000:03:00.0. MFT PRM tools (flint, mlxconfig, mlxreg) work over fwctl under
+# Secure Boot without "mst start" and the MST kernel modules. mlxfwreset does
+# not support fwctl yet, so it still uses the MST device.
+get_fwctl_dev()
+{
+	local pcidev=$1
+	local f
+
+	[ -n "$pcidev" ] || return 1
+	command -v flint > /dev/null 2>&1 || return 1
+	[ -d /sys/class/fwctl ] || modprobe -q mlx5_fwctl 2> /dev/null
+	for f in /sys/class/fwctl/fwctl*; do
+		[ -e "$f/device" ] || continue
+		# fwctlN/device is the PCI function itself (e.g.
+		# /sys/devices/pci0002:00/0002:00:00.0/0002:01:00.0). Also accept
+		# an auxiliary device under the PCI function.
+		local fdev=$(readlink -f "$f/device")
+		case "$fdev" in
+		*/"$pcidev"|*/"$pcidev"/*) ;;
+		*) continue ;;
+		esac
+		if [ -c "/dev/fwctl/${f##*/}" ]; then
+			echo "/dev/fwctl/${f##*/}"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Secure Boot blocks direct PCI access, so the queries above fail. Prefer the
+# fwctl device, which needs no "mst start" and no MST kernel modules.
+if [[ -z "${dpu_part_number}" || -z "${PSID}" ]] && [[ "${flint_dev}" != /dev/* ]]; then
+	fwctl_dev=$(get_fwctl_dev $cx_pcidev)
+	if [ -n "${fwctl_dev}" ]; then
+		flint_dev=${fwctl_dev}
+		FLINT=flint
+		dpu_part_number=${dpu_part_number:-$($FLINT -d $flint_dev q full 2> /dev/null | grep "Part Number:" | awk '{print $NF}')}
+		PSID=${PSID:-$($FLINT -d $flint_dev q 2> /dev/null | grep PSID | awk '{print $NF}')}
+	fi
+fi
+
 # Fall back to the MST device if the part number or PSID could not be read
 # (e.g. SecureBoot). Keep the current device if MST is not available.
 if [[ -z "${dpu_part_number}" || -z "${PSID}" ]]; then
