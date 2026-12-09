@@ -551,6 +551,16 @@ disable_service strongswan-starter.service
 
 fi # END: Install and not upgrade
 
+# Reapply the watchdog boot default on upgrade while honoring systemd masks.
+if [ "$1" -gt 1 ]; then
+    case "$(systemctl is-enabled watchdog.service 2>/dev/null)" in
+        disabled|enabled-runtime)
+            systemctl enable watchdog.service ||
+                echo "bf-release: failed to enable watchdog.service" >&2
+            ;;
+    esac
+fi
+
 # Preload the TPM grub module on both install and upgrade so that
 # systems upgrading from an older bf-release also pick it up.
 if [ -e /etc/default/grub ]; then
