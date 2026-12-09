@@ -1,5 +1,5 @@
 Name: bf-release
-Version: 4.9.5
+Version: 4.9.6
 Release: 1%{?dist}
 Summary: BF release information
 
