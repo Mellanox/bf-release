@@ -6,12 +6,12 @@ docker_pause=`/bin/ls /opt/mellanox/doca/services/infrastructure/docker_pause*.t
 doca_telemetry=`/bin/ls doca_telemetry_service*arm64.tar`
 doca_telemetry_yaml=`/bin/ls doca_telemetry*.yaml`
 
-if [ ! -n $doca_telemetry ]; then
+if [ -z "$doca_telemetry" ]; then
 	echo "DOCA telemetry container image was not found"
 	exit 1
 fi
 
-if [ ! -n $docker_pause ]; then
+if [ -z "$docker_pause" ]; then
         echo "Docker Pause container image was not found"
         exit 1
 fi
