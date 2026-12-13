@@ -342,9 +342,14 @@ fi
 
 if [ $1 -gt 1 ] && [ -e /etc/containerd/config.toml ]; then
 	if [ "$(md5sum < /etc/containerd/config.toml | cut -d' ' -f1)" = "692aee94abc41330c64d2e5586c3c20b" ]; then
-		cp -a /etc/containerd/config.toml /etc/containerd/config.toml.bf-release-old
-		cp %{_datadir}/%{name}/config.toml /etc/containerd/config.toml
-		systemctl try-restart containerd.service || true
+		if cp -a /etc/containerd/config.toml /etc/containerd/config.toml.bf-release-old && \
+		   cp %{_datadir}/%{name}/config.toml /etc/containerd/config.toml.bf-release-new && \
+		   mv -f /etc/containerd/config.toml.bf-release-new /etc/containerd/config.toml; then
+			systemctl try-restart containerd.service || true
+		else
+			rm -f /etc/containerd/config.toml.bf-release-new
+			echo "bf-release: failed to replace /etc/containerd/config.toml; see %{_datadir}/%{name}/config.toml" >&2
+		fi
 	elif grep -q '^[^#]*registry\.mirrors' /etc/containerd/config.toml; then
 		echo "bf-release: /etc/containerd/config.toml uses registry.mirrors, which containerd 2.x rejects; see %{_datadir}/%{name}/config.toml" >&2
 	fi
