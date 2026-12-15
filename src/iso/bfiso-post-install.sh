@@ -400,6 +400,20 @@ EOF
 	fi
 	/bin/rm -f /etc/ssh/sshd_config.d/60-cloudimg-settings.conf
 	/bin/rm -f /etc/default/grub.d/50-cloudimg-settings.cfg
+
+	cat > /etc/hosts << EOF
+127.0.0.1       localhost.localdomain   localhost
+::1             localhost6.localdomain6 localhost6
+
+# The following lines are desirable for IPv6 capable hosts
+::1     localhost ip6-localhost ip6-loopback
+fe00::0 ip6-localnet
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+ff02::3 ip6-allhosts
+EOF
+
+	# Remove /etc/hostname to get hostname from DHCP server
 	/bin/rm -f /etc/hostname
 
 } # End of configure_target_os
