@@ -1,3 +1,7 @@
+%if 0%{?sle_version} == 150700 && !0%{?is_opensuse}
+%global bf_wicked 1
+%endif
+
 Name: bf-release
 Version: 4.18.0
 Release: 1%{?dist}
@@ -12,8 +16,14 @@ BuildRequires: redhat-lsb-core
 %endif
 Requires: kexec-tools
 Requires: acpid
+%if 0%{?bf_wicked}
+Requires: grub2
+Requires: wicked-service
+Requires(post): sysconfig
+%else
 Requires: grub2-tools
 Requires: NetworkManager
+%endif
 Requires: mlnx-tools
 Requires: ethtool
 %if !0%{?oraclelinux}
@@ -85,23 +95,60 @@ install -m 0644 src/93-nodnic.rules		%{buildroot}/lib/udev/rules.d
 %endif
 
 # System services
+%if ! 0%{?bf_wicked}
 install -d %{buildroot}/etc/systemd/system/NetworkManager-wait-online.service.d
+%endif
 install -d %{buildroot}/etc/systemd/system/network.service.d
+%if ! 0%{?bf_wicked}
 install -d %{buildroot}/etc/sysconfig/network-scripts
+%endif
 %if ! 0%{?oraclelinux}
 install -d %{buildroot}/etc/systemd/system/openibd.service.d
 install -d %{buildroot}/etc/systemd/system/openvswitch.service.d
 install -d %{buildroot}/etc/systemd/system/ovsdb-server.service.d
 %endif
 
-# Network interface configuration is created in %post (BF-version–dependent)
+%if 0%{?bf_wicked}
+# SLES 15 SP7 supports BF4 only. Ship the wicked profiles as RPM configuration.
+install -d %{buildroot}/etc/sysconfig/network
+cat > %{buildroot}/etc/sysconfig/network/ifcfg-nodnic0 << EOF
+STARTMODE='auto'
+BOOTPROTO='static'
+IPADDR='192.168.100.2/30'
+EOF
+cat > %{buildroot}/etc/sysconfig/network/ifroute-nodnic0 << EOF
+default 192.168.100.1 - nodnic0 metric 1025
+EOF
+cat > %{buildroot}/etc/sysconfig/network/ifcfg-oob_net0 << EOF
+STARTMODE='auto'
+BOOTPROTO='dhcp'
+DHCLIENT_ROUTE_PRIORITY='50'
+EOF
+# Follow the RHEL BF4 ifcfg profile and inherit the system IPv6 policy.
+cat > %{buildroot}/etc/sysconfig/network/ifcfg-vlan4040 << EOF
+STARTMODE='auto'
+BOOTPROTO='static'
+IPADDR='192.168.240.2/29'
+ETHERDEVICE='oob_net0'
+VLAN_ID='4040'
+VLAN='yes'
+EOF
 
+# Keep cloud-init from replacing the BF4 management network configuration.
+install -d %{buildroot}/etc/cloud/cloud.cfg.d
+cat > %{buildroot}/etc/cloud/cloud.cfg.d/99-bf-network.cfg << EOF
+network:
+  config: disabled
+EOF
+%else
+# Network interface configuration is created in %%post (BF-version–dependent)
 cat > %{buildroot}/etc/systemd/system/NetworkManager-wait-online.service.d/override.conf << EOF
 [Service]
 ExecStart=
 ExecStart=/usr/bin/nm-online -s -q --timeout=%{NETWORKING_TIMEOUT}
 EOF
 chmod 644 %{buildroot}/etc/systemd/system/NetworkManager-wait-online.service.d/override.conf
+%endif
 
 cat > %{buildroot}/etc/systemd/system/network.service.d/override.conf << EOF
 [Service]
@@ -144,9 +191,11 @@ EOF
 chmod 644 %{buildroot}/etc/systemd/system/rdma-load-modules@infiniband.service.d/override.conf
 %endif
 
+%if ! 0%{?bf_wicked}
 install -d %{buildroot}/etc/NetworkManager/conf.d
 install -m 0644 src/40-mlnx.conf		%{buildroot}/etc/NetworkManager/conf.d/
 install -m 0644 src/45-mlnx-dns.conf	%{buildroot}/etc/NetworkManager/conf.d/
+%endif
 
 %if 0%{?oraclelinux}
 install -d %{buildroot}/etc/dracut.conf.d
@@ -205,7 +254,31 @@ install -d %{buildroot}/usr/lib/systemd/system
 install -m 0755	src/oob-link-recover.sh      %{buildroot}%{_sbindir}/oob-link-recover.sh
 install -m 0644	src/oob-link-recover.service %{buildroot}/usr/lib/systemd/system/oob-link-recover.service
 
+%if 0%{?bf_wicked}
+install -d %{buildroot}/usr/lib/systemd/system/oob-link-recover.service.d
+cat > %{buildroot}/usr/lib/systemd/system/oob-link-recover.service.d/10-wicked.conf << EOF
+[Unit]
+After=wicked.service
+EOF
+%endif
+
 %post
+%if 0%{?bf_wicked}
+# Prefer DHCP DNS and use the nodnic0 resolver only as a fallback.
+# Keep administrator settings and leave upgrades untouched.
+config=/etc/sysconfig/network/config
+auto_policy="^[[:space:]]*NETCONFIG_DNS_POLICY=(\"auto\"|'auto'|auto)[[:space:]]*$"
+if [ "$1" -eq 1 ] && [ -f "$config" ] && grep -Eq "$auto_policy" "$config"; then
+    empty_dns="^[[:space:]]*NETCONFIG_DNS_STATIC_SERVERS=(\"\"|'')?[[:space:]]*$"
+    if ! grep -q '^[[:space:]]*NETCONFIG_DNS_STATIC_SERVERS=' "$config"; then
+        echo 'NETCONFIG_DNS_STATIC_SERVERS=""' >> "$config"
+    fi
+    if grep -Eq "$empty_dns" "$config"; then
+        sed -i -E -e "s/$empty_dns/NETCONFIG_DNS_STATIC_SERVERS=\"192.168.100.1\"/" \
+                  -e "s/$auto_policy/NETCONFIG_DNS_POLICY=\"STATIC_FALLBACK *\"/" "$config"
+    fi
+fi
+%else
 # Network interface configuration
 # Runs on both install ($1=1) and upgrade ($1=2).
 # On upgrade from older bf-release that shipped these files in %%files,
@@ -424,6 +497,7 @@ if grep -qs '^NVIDIA_PLATFORM=CMX$' /etc/nvidia/platform.conf; then
 fi
 
 %endif
+%endif
 
 # Install and not Upgrade
 if [ $1 -eq 1 ]; then
@@ -529,8 +603,12 @@ disable_service()
 # Enable tmpfs in /tmp
 enable_service tmp.mount
 
+%if 0%{?bf_wicked}
+enable_service wicked.service
+%else
 enable_service NetworkManager.service
 enable_service NetworkManager-wait-online.service
+%endif
 enable_service acpid.service
 enable_service openibd
 enable_service network
@@ -617,6 +695,15 @@ fi
 /usr/lib/sysctl.d/*
 /lib/udev/rules.d/*
 %{_datadir}/%{name}/91-tmfifo_net.rules
+%if 0%{?bf_wicked}
+%config(noreplace) /etc/cloud/cloud.cfg.d/99-bf-network.cfg
+%dir /etc/sysconfig/network
+%config(noreplace) /etc/sysconfig/network/ifcfg-nodnic0
+%config(noreplace) /etc/sysconfig/network/ifroute-nodnic0
+%config(noreplace) /etc/sysconfig/network/ifcfg-oob_net0
+%config(noreplace) /etc/sysconfig/network/ifcfg-vlan4040
+/usr/lib/systemd/system/oob-link-recover.service.d
+%else
 %dir /etc/sysconfig/network-scripts
 # Ghost entries: these files are created in %%post (BF-version-dependent)
 # but were shipped in %%files by older bf-release versions. Marking them
@@ -634,13 +721,16 @@ fi
 %ghost /etc/sysconfig/network-scripts/ifcfg-vlan4040
 %endif
 /etc/systemd/system/NetworkManager-wait-online.service.d/override.conf
+%endif
 /etc/systemd/system/network.service.d/override.conf
 %if ! 0%{?oraclelinux}
 /etc/systemd/system/openibd.service.d/override.conf
 /etc/systemd/system/openvswitch.service.d/override.conf
 /etc/systemd/system/ovsdb-server.service.d/override.conf
 %endif
+%if ! 0%{?bf_wicked}
 /etc/NetworkManager/conf.d/*
+%endif
 %if 0%{?oraclelinux}
 /etc/dracut.conf.d/mlnx.conf
 /etc/systemd/system/rdma-load-modules@infiniband.service.d/override.conf
