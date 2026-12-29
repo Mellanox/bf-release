@@ -197,8 +197,8 @@ create_vlan()
 			sleep 1
 		done
 		ilog "VLAN4040 interface is UP."
-		ilog "Running: dhclient -e METRIC=1025 -e IF_METRIC=1025 vlan4040"
-		output=$(dhclient -e METRIC=1025 -e IF_METRIC=1025 vlan4040 2>&1)
+		ilog "Running: dhclient -e PEERDNS=no -e METRIC=1025 -e IF_METRIC=1025 vlan4040"
+		output=$(dhclient -e PEERDNS=no -e METRIC=1025 -e IF_METRIC=1025 vlan4040 2>&1)
 		rc=$?
 		ilog "$output"
 		sleep 5
